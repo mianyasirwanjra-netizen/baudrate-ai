@@ -294,7 +294,7 @@ def test_db_fresh_file_has_every_table(tmp_path):
 
 
 def test_sql_is_parameterized_against_injection(caller):
-    caller.login("x'); DROP TABLE users;--"[:12].replace("'", "").replace(";", ""))
+    caller.login("x_drop-tbl")
     evil = "'; DROP TABLE users; --"
     caller.send("B"); caller.send("1"); caller.send("P")
     caller.send(evil + " subj")

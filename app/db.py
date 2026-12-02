@@ -115,7 +115,8 @@ SEED_THREADS = [
 
 
 def db_path() -> str:
-    return os.environ.get("SYSOP_DB", "sysop96.db")
+    default = "/tmp/sysop96.db" if os.getenv("VERCEL") else "sysop96.db"
+    return os.environ.get("SYSOP_DB", default)
 
 
 def connect() -> sqlite3.Connection:

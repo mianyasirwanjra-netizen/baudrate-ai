@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SYSOP-96 BBS</title>
+<style>
+  :root {
+    --green: #33ff33;
+    --amber: #ffb000;
+    --fg: var(--green);
+    --hi: var(--amber);
+    --bg: #020a02;
+    --glow: rgba(51, 255, 51, 0.55);
+  }
+  html[data-theme="amber"] {
+    --fg: var(--amber);
+    --hi: var(--green);
+    --bg: #0a0600;
+    --glow: rgba(255, 176, 0, 0.55);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; background: #000; color: var(--fg);
+    font-family: "Cascadia Mono", "Consolas", "DejaVu Sans Mono", "Courier New", monospace;
+  }
+  body { display: flex; flex-direction: column; align-items: center; padding: 8px; }
+
+  /* top bar */
+  #bar {
+    width: min(100%, 90ch); display: flex; flex-wrap: wrap; gap: 8px;
+    align-items: center; justify-content: space-between;
+    padding: 4px 0 8px; font-size: 13px; text-shadow: 0 0 4px var(--glow);
+  }
+  #bar .group { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button {
+    font: inherit; color: var(--fg); background: transparent;
+    border: 1px solid var(--fg); padding: 3px 10px; cursor: pointer;
+    text-transform: uppercase; letter-spacing: 1px;
+  }
+  button:hover, button:focus-visible { background: var(--fg); color: #000; outline: none; }
+  button[aria-pressed="true"] { border-color: var(--hi); color: var(--hi); }
+  button[aria-pressed="true"]:hover { background: var(--hi); color: #000; }
+
+  /* CRT */
+  #crt {
+    position: relative; flex: 1; width: min(100%, 90ch); min-height: 0;
+    background: radial-gradient(ellipse at center, var(--bg) 0%, #000 120%);
+    border: 2px solid #1a1a1a; border-radius: 18px;
+    box-shadow: 0 0 40px var(--glow), inset 0 0 60px rgba(0, 0, 0, 0.9);
+    overflow: hidden; display: flex; flex-direction: column;
+    animation: flicker 6s infinite;
+  }
+  #crt::before {            /* scanlines */
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 5;
+    background: repeating-linear-gradient(
+      to bottom, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 2px,
+      rgba(0, 0, 0, 0.22) 3px, rgba(0, 0, 0, 0.22) 3px);
+  }
+  #crt::after {             /* vignette */
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 6;
+    background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55) 100%);
+  }
+  @keyframes flicker {
+    0%, 100% { opacity: 1; } 47% { opacity: 1; } 48% { opacity: 0.94; }
+    49% { opacity: 1; } 80% { opacity: 0.97; } 81% { opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) { #crt { animation: none; } }
+
+  #screen {
+    flex: 1; overflow-y: auto; overflow-x: auto; padding: 14px 16px 6px;
+    /* 80 columns: a monospace glyph is ~0.6em wide, so 80ch = 48em. */
+    font-size: clamp(9px, calc((100vw - 64px) / 48.5), 17px);
+    line-height: 1.22; text-shadow: 0 0 5px var(--glow);
+    scrollbar-width: thin; scrollbar-color: var(--fg) transparent;
+  }
+  #screen .ln { white-space: pre; min-height: 1.22em; width: 80ch; }
+  #screen .hi { color: var(--hi); text-shadow: 0 0 6px var(--hi); }
+  #screen .err { color: var(--hi); font-weight: bold; }
+
+  #inputbar {
+    display: flex; align-items: center; gap: 0; padding: 6px 16px 12px;
+    font-size: clamp(9px, calc((100vw - 64px) / 48.5), 17px);
+    border-top: 1px dashed rgba(128, 128, 128, 0.35); z-index: 7; position: relative;
+  }
+  #prompt { color: var(--hi); white-space: pre; text-shadow: 0 0 6px var(--hi); }
+  #entry {
+    flex: 1; background: transparent; border: 0; outline: 0; color: var(--fg);
+    font: inherit; caret-color: var(--fg); text-shadow: 0 0 5px var(--glow);
+    min-width: 0;
+  }
+  #entry::placeholder { color: var(--fg); opacity: 0.45; }
+  #send { margin-left: 8px; }
+  #status { opacity: 0.8; }
+  .sr { position: absolute; left: -9999px; }
+</style>
+</head>
+<body>
+  <div id="bar">
+    <div class="group">
+      <strong>SYSOP-96 BBS</strong>
+      <span id="status">OFFLINE</span>
+    </div>
+    <div class="group">
+      <button id="dial" type="button">Dial in</button>
+      <button id="theme" type="button" aria-pressed="false" title="Toggle phosphor colour">Amber</button>
+      <button id="sound" type="button" aria-pressed="false" title="Modem handshake and beeps">Sound: off</button>
+    </div>
+  </div>
+
+  <main id="crt">
+    <div id="screen" role="log" aria-live="polite" aria-label="BBS terminal"></div>
+    <form id="inputbar" autocomplete="off">
+      <label for="entry" class="sr">Terminal input</label>
+      <span id="prompt">ENTER&gt; </span>
+      <input id="entry" type="text" maxlength="200" spellcheck="false"
+             autocapitalize="off" autocomplete="off" autocorrect="off">
+      <button id="send" type="submit">Enter</button>
+    </form>
+  </main>
+
+<script>
+"use strict";
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const screen = $("screen"), entry = $("entry"), promptEl = $("prompt");
+  const statusEl = $("status"), form = $("inputbar");
+  const MAX_LINES = 1500;
+
+  const st = {
+    sid: localStorage.getItem("sysop96.sid") || null,
+    kind: "dial", keys: [], busy: false, sound: false,
+  };
+
+  /* ------------------------------------------------------------ theme */
+  function setTheme(name) {
+    document.documentElement.dataset.theme = name;
+    const btn = $("theme");
+    btn.setAttribute("aria-pressed", String(name === "amber"));
+    btn.textContent = name === "amber" ? "Green" : "Amber";
+    localStorage.setItem("sysop96.theme", name);
+  }
+  setTheme(localStorage.getItem("sysop96.theme") === "amber" ? "amber" : "green");
+  $("theme").addEventListener("click", () =>
+    setTheme(document.documentElement.dataset.theme === "amber" ? "green" : "amber"));
+
+  /* ------------------------------------------------------------ audio */
+  let ctx = null, master = null, handshakeStop = null;
+
+  function audio() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = 0.12;
+      master.connect(ctx.destination);
+    }
+    if (ctx.state === "suspended") ctx.resume();
+    return ctx;
+  }
+
+  function tone(freq, start, dur, type = "sine", vol = 1) {
+    const a = audio(); if (!a) return null;
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, start);
+    g.gain.setValueAtTime(0, start);
+    g.gain.linearRampToValueAtTime(vol, start + 0.01);
+    g.gain.setValueAtTime(vol, start + Math.max(0.01, dur - 0.02));
+    g.gain.linearRampToValueAtTime(0, start + dur);
+    o.connect(g); g.connect(master);
+    o.start(start); o.stop(start + dur + 0.02);
+    return o;
+  }
+
+  function noise(start, dur, vol = 0.3) {
+    const a = audio(); if (!a) return;
+    const n = Math.max(1, Math.floor(a.sampleRate * dur));
+    const buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const src = a.createBufferSource(), g = a.createGain();
+    const f = a.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 1800; f.Q.value = 0.7;
+    src.buffer = buf;
+    g.gain.setValueAtTime(vol, start); g.gain.linearRampToValueAtTime(0, start + dur);
+    src.connect(f); f.connect(g); g.connect(master);
+    src.start(start); src.stop(start + dur);
+  }
+
+  /* Synthesised 9600-baud style handshake: dial tone, DTMF digits, ringback,
+     answer tone (2100 Hz), then the V.32-ish "kssh-bong" training screech. */
+  function handshake() {
+    const a = audio(); if (!a) return;
+    stopHandshake();
+    const t0 = a.currentTime + 0.05;
+    let t = t0;
+    tone(350, t, 0.5, "sine", 0.6); tone(440, t, 0.5, "sine", 0.6); t += 0.6;
+    const dtmf = { 5: [770, 1336], 0: [941, 1336], 9: [852, 1477], 6: [770, 1477], 1: [697, 1209] };
+    for (const d of "5550196") {                     // ATDT 555-0196
+      const [lo, hi] = dtmf[d];
+      tone(lo, t, 0.09, "sine", 0.5); tone(hi, t, 0.09, "sine", 0.5); t += 0.13;
+    }
+    t += 0.15;
+    for (let r = 0; r < 2; r++) {                    // ringback 440+480
+      tone(440, t, 0.45, "sine", 0.35); tone(480, t, 0.45, "sine", 0.35); t += 0.7;
+    }
+    tone(2100, t, 0.6, "sine", 0.7); t += 0.7;       // answer tone
+    tone(1300, t, 0.25, "square", 0.25); t += 0.3;   // calling tone burst
+    const osc = a.createOscillator(), g = a.createGain();
+    osc.type = "square"; g.gain.value = 0.18;        // FSK-ish screech
+    osc.connect(g); g.connect(master);
+    let f = 1200;
+    osc.frequency.setValueAtTime(f, t);
+    const screechEnd = t + 2.2;
+    for (let s = t; s < screechEnd; s += 0.045) {
+      f = (Math.random() < 0.5) ? 1200 + Math.random() * 400 : 2200 + Math.random() * 700;
+      osc.frequency.setValueAtTime(f, s);
+    }
+    osc.start(t); osc.stop(screechEnd);
+    noise(t, 2.2, 0.35);
+    tone(980, screechEnd, 0.25, "sine", 0.6);        // final carrier lock
+    handshakeStop = () => { try { osc.stop(); } catch (_) {} };
+  }
+  function stopHandshake() { if (handshakeStop) { handshakeStop(); handshakeStop = null; } }
+
+  function beep(kind) {
+    const a = audio(); if (!a) return;
+    const t = a.currentTime + 0.01;
+    if (kind === "ding") { tone(880, t, 0.08, "sine", 0.5); tone(1320, t + 0.08, 0.12, "sine", 0.5); }
+    else if (kind === "error") { tone(180, t, 0.18, "sawtooth", 0.4); }
+  }
+  function play(name) {
+    if (!st.sound || !name) return;
+    if (name === "handshake") handshake(); else beep(name);
+  }
+  $("sound").addEventListener("click", () => {
+    st.sound = !st.sound;
+    $("sound").setAttribute("aria-pressed", String(st.sound));
+    $("sound").textContent = "Sound: " + (st.sound ? "on" : "off");
+    if (st.sound) { audio(); beep("ding"); } else stopHandshake();
+  });
+
+  /* ----------------------------------------------------------- output */
+  const HI = /(\[[A-Z]\]|\?SYNTAX ERROR|NO CARRIER|CONNECT 9600\/ARQ|SYSOP>|QUIZ>|HINT>|DOOR>|\/[MQCH]\b)/;
+
+  function addLine(text) {
+    const div = document.createElement("div");
+    div.className = "ln";
+    // textContent only: never innerHTML for server text (R8.4).
+    text.split(HI).forEach((part, i) => {
+      if (!part) return;
+      if (i % 2 === 1) {                 // odd entries are the captured matches
+        const sp = document.createElement("span");
+        sp.className = part.startsWith("?") || part === "NO CARRIER" ? "hi err" : "hi";
+        sp.textContent = part;
+        div.appendChild(sp);
+      } else {
+        div.appendChild(document.createTextNode(part));
+      }
+    });
+    if (!div.firstChild) div.textContent = "";
+    screen.appendChild(div);
+    while (screen.childElementCount > MAX_LINES) screen.removeChild(screen.firstChild);
+  }
+  const scrollDown = () => { screen.scrollTop = screen.scrollHeight; };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  async function render(r) {
+    st.busy = true;
+    if (r.clear) screen.replaceChildren();
+    if (r.screen) {
+      const lines = r.screen.split("\n");
+      for (let i = 0; i < lines.length; i++) {
+        addLine(lines[i]);
+        if (i < (r.slow || 0)) { scrollDown(); await sleep(i === 1 ? 1200 : 500); }
+      }
+    }
+    scrollDown();
+    st.kind = r.input; st.keys = r.keys || [];
+    promptEl.textContent = r.prompt || "> ";
+    entry.value = "";
+    entry.disabled = (st.kind === "key");
+    entry.placeholder = st.kind === "key" ? "press a key" : (st.kind === "dial" ? "press ENTER" : "");
+    statusEl.textContent = r.state + (r.handle ? " / " + r.handle : "");
+    $("dial").hidden = r.state !== "DIALUP";
+    st.busy = false;
+    if (!entry.disabled) entry.focus();
+    play(r.sound);
+  }
+
+  /* ---------------------------------------------------------- network */
+  async function post(path, body) {
+    const res = await fetch(path, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) { const e = new Error("HTTP " + res.status); e.status = res.status; throw e; }
+    return res.json();
+  }
+  function remember(r) {
+    if (r.sid) { st.sid = r.sid; localStorage.setItem("sysop96.sid", r.sid); }
+  }
+  async function openSession() {
+    try {
+      const r = await post("/api/session", { sid: st.sid });
+      remember(r);
+      await render(r);
+    } catch (_) {
+      await render({ clear: false, screen: "?LINE NOISE - server unreachable. Reload to retry.",
+                     input: "dial", keys: [], prompt: "ENTER> ", state: "OFFLINE", handle: null });
+    }
+  }
+  async function send(text, echo) {
+    if (st.busy) return;
+    st.busy = true;
+    stopHandshake();
+    if (echo !== null) { addLine((promptEl.textContent || "") + echo); scrollDown(); }
+    try {
+      const r = await post("/api/input", { sid: st.sid, text });
+      remember(r);
+      await render(r);
+    } catch (e) {
+      st.busy = false;
+      if (e.status === 404) { st.sid = null; localStorage.removeItem("sysop96.sid"); await openSession(); }
+      else { addLine("?LINE NOISE - try again."); scrollDown(); entry.disabled = st.kind === "key"; }
+    }
+  }
+
+  /* ------------------------------------------------------------ input */
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (st.kind === "key") return;
+    const v = entry.value;
+    send(st.kind === "dial" ? "" : v, st.kind === "dial" ? "" : v);
+  });
+  $("dial").addEventListener("click", () => { if (st.kind === "dial") send("", ""); });
+
+  window.addEventListener("keydown", (e) => {
+    if (st.busy || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (st.kind === "key" && e.key.length === 1) {
+      e.preventDefault();
+      send(e.key.toUpperCase(), e.key.toUpperCase());
+    } else if (st.kind === "dial" && e.key === "Enter") {
+      e.preventDefault();
+      send("", "");
+    } else if (st.kind === "line" && document.activeElement !== entry && e.key.length === 1) {
+      entry.focus();
+    }
+  });
+  screen.addEventListener("click", () => { if (!entry.disabled) entry.focus(); });
+
+  openSession();
+})();
+</script>
+</body>
+</html>

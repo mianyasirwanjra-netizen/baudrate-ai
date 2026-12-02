@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Secrets and local data
+.env
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+
+# NOTE: .kiro/ (steering, specs, hooks) is intentionally TRACKED. Never ignore it.

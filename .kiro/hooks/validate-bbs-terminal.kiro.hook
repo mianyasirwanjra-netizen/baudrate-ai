@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "name": "Validate BBS Terminal",
+  "description": "On saving a Python file, run pytest to verify 80-column screens, hotkey transitions with no dead ends, and clean SQLite initialization.",
+  "version": "1",
+  "when": {
+    "type": "fileEdited",
+    "patterns": ["**/*.py"]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "A Python file was saved in the SYSOP-96 project. Run `python -m pytest -q` from the project root and check three things, following .kiro/steering/bbs-protocol.md: (a) every terminal screen template and rendered screen stays within 80 columns (tests/test_terminal.py), (b) every menu hotkey [B], [S], [D], [L], [Q], [M] transitions to the expected state and every state can return to MAIN_MENU with M, so there are no dead ends (tests/test_hotkeys.py), (c) SQLite initialization works on a fresh database and is idempotent (tests/test_db.py). If anything fails, fix the code (not the test, unless the test contradicts the steering file) and re-run until green. Report the result in two lines."
+  }
+}
